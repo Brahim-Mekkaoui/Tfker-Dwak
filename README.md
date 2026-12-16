@@ -152,16 +152,19 @@ tfeker-dwak/
 
 ## 🚢 Déploiement
 
-### Sur Render.com
+### Sur Render.com (gratuit)
 
-1. Créez un compte sur [Render.com](https://render.com/)
-2. Créez un nouveau **Web Service**
-3. Connectez votre repository GitHub
-4. Configurez :
-   - **Build Command** : `npm install && npx prisma generate`
-   - **Start Command** : `npm start`
-5. Ajoutez les variables d'environnement dans le dashboard Render
-6. Déployez !
+Le fichier `render.yaml` décrit le service :
+
+1. Sur [Render.com](https://render.com/), **New > Blueprint**, puis choisissez ce dépôt
+2. Renseignez `ADMIN_PASSWORD` (et, pour WhatsApp, `ACCESS_TOKEN` et `PHONE_NUMBER_ID`)
+3. Déployez
+
+**Mode démo** : sans `ACCESS_TOKEN`/`PHONE_NUMBER_ID`, rien n'est envoyé sur WhatsApp ; l'audio du rappel est écoutable dans l'app (bouton « Envoyer maintenant »).
+
+Limites de l'offre gratuite : le service s'endort après 15 min sans trafic (le planificateur s'arrête aussi) et la base SQLite est réinitialisée à chaque redéploiement. Un ping gratuit sur `/health` toutes les 10 min (cron-job.org, UptimeRobot) le garde éveillé.
+
+**WhatsApp gratuit** : le numéro de test Meta envoie gratuitement à 5 numéros vérifiés au maximum. Les notes vocales ne passent que si le patient a écrit au numéro dans les dernières 24 h ; sinon l'app envoie le modèle `hello_world` pour l'inviter à répondre.
 
 ### Sur Railway
 

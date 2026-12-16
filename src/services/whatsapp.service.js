@@ -4,135 +4,123 @@ const path = require('path');
 
 /**
  * Service WhatsApp pour l'API Meta Cloud
- * Gère l'envoi de messages vocaux via WhatsApp
+ * - Mode réel : ACCESS_TOKEN et PHONE_NUMBER_ID définis
+ * - Mode démo : sans ces variables, rien n'est envoyé (l'audio reste écoutable dans l'app)
  */
 class WhatsAppService {
   constructor() {
-    this.baseUrl = 'https://graph.facebook.com/v18.0';
+    const version = process.env.GRAPH_API_VERSION || 'v23.0';
+    this.baseUrl = `https://graph.facebook.com/${version}`;
     this.phoneNumberId = process.env.PHONE_NUMBER_ID;
     this.accessToken = process.env.ACCESS_TOKEN;
+    // Modèle envoyé quand la fenêtre de 24 h est fermée (hello_world existe sur tout compte de test)
+    this.templateName = process.env.WHATSAPP_TEMPLATE_NAME || 'hello_world';
+    this.templateLang = process.env.WHATSAPP_TEMPLATE_LANG || 'en_US';
+  }
+
+  isConfigured() {
+    return Boolean(this.accessToken && this.phoneNumberId);
+  }
+
+  /**
+   * Normalise un numéro marocain : "06 12 34 56 78", "+212612345678", "00212..." -> "212612345678"
+   */
+  normalizePhone(phone) {
+    let digits = String(phone).replace(/\D/g, '');
+    if (digits.startsWith('00')) digits = digits.slice(2);
+    if (digits.length === 10 && digits.startsWith('0')) digits = `212${digits.slice(1)}`;
+    return digits;
+  }
+
+  headers(extra = {}) {
+    return { Authorization: `Bearer ${this.accessToken}`, ...extra };
   }
 
   /**
    * Upload un fichier audio sur les serveurs Meta
-   * @param {string} audioPath - Chemin local du fichier audio
    * @returns {Promise<string>} - ID du média uploadé
    */
   async uploadAudio(audioPath) {
-    try {
-      const formData = new FormData();
-      formData.append('file', fs.createReadStream(audioPath));
-      formData.append('type', 'audio/mp3');
-      formData.append('messaging_product', 'whatsapp');
+    const formData = new FormData();
+    const blob = new Blob([fs.readFileSync(audioPath)], { type: 'audio/mpeg' });
+    formData.append('file', blob, path.basename(audioPath));
+    formData.append('type', 'audio/mpeg');
+    formData.append('messaging_product', 'whatsapp');
 
-      const response = await axios.post(
-        `${this.baseUrl}/${this.phoneNumberId}/media`,
-        formData,
-        {
-          headers: {
-            'Authorization': `Bearer ${this.accessToken}`,
-            ...formData.getHeaders(),
-          },
-        }
-      );
-
-      console.log('✅ Audio uploaded successfully:', response.data.id);
-      return response.data.id;
-    } catch (error) {
-      console.error('❌ Error uploading audio:', error.response?.data || error.message);
-      throw new Error('Failed to upload audio to Meta servers');
-    }
+    const response = await axios.post(`${this.baseUrl}/${this.phoneNumberId}/media`, formData, {
+      headers: this.headers(),
+    });
+    return response.data.id;
   }
 
-  /**
-   * Envoie un message vocal (note vocale) via WhatsApp
-   * @param {string} to - Numéro de téléphone du destinataire (ex: 2126XXXXXXX)
-   * @param {string} audioPath - Chemin local du fichier audio MP3
-   * @returns {Promise<object>} - Réponse de l'API
-   */
+  async postMessage(payload) {
+    const response = await axios.post(
+      `${this.baseUrl}/${this.phoneNumberId}/messages`,
+      { messaging_product: 'whatsapp', ...payload },
+      { headers: this.headers({ 'Content-Type': 'application/json' }) }
+    );
+    return response.data;
+  }
+
   async sendVoiceMessage(to, audioPath) {
-    try {
-      // Étape 1: Upload le fichier audio
-      const mediaId = await this.uploadAudio(audioPath);
-
-      // Étape 2: Envoyer le message avec le média
-      const payload = {
-        messaging_product: 'whatsapp',
-        to: to,
-        type: 'audio',
-        audio: {
-          id: mediaId,
-        },
-      };
-
-      const response = await axios.post(
-        `${this.baseUrl}/${this.phoneNumberId}/messages`,
-        payload,
-        {
-          headers: {
-            'Authorization': `Bearer ${this.accessToken}`,
-            'Content-Type': 'application/json',
-          },
-        }
-      );
-
-      console.log(`✅ Voice message sent to ${to}:`, response.data);
-      return response.data;
-    } catch (error) {
-      console.error('❌ Error sending voice message:', error.response?.data || error.message);
-      throw new Error(`Failed to send voice message: ${error.message}`);
-    }
+    const mediaId = await this.uploadAudio(audioPath);
+    return this.postMessage({ to, type: 'audio', audio: { id: mediaId } });
   }
 
-  /**
-   * Envoie un message texte simple (fallback si l'audio échoue)
-   * @param {string} to - Numéro de téléphone du destinataire
-   * @param {string} message - Message texte en Darija
-   * @returns {Promise<object>} - Réponse de l'API
-   */
   async sendTextMessage(to, message) {
-    try {
-      const payload = {
-        messaging_product: 'whatsapp',
-        to: to,
-        type: 'text',
-        text: {
-          body: message,
-        },
-      };
+    return this.postMessage({ to, type: 'text', text: { body: message } });
+  }
 
-      const response = await axios.post(
-        `${this.baseUrl}/${this.phoneNumberId}/messages`,
-        payload,
-        {
-          headers: {
-            'Authorization': `Bearer ${this.accessToken}`,
-            'Content-Type': 'application/json',
-          },
-        }
-      );
-
-      console.log(`✅ Text message sent to ${to}:`, response.data);
-      return response.data;
-    } catch (error) {
-      console.error('❌ Error sending text message:', error.response?.data || error.message);
-      throw new Error(`Failed to send text message: ${error.message}`);
-    }
+  async sendTemplate(to) {
+    return this.postMessage({
+      to,
+      type: 'template',
+      template: { name: this.templateName, language: { code: this.templateLang } },
+    });
   }
 
   /**
-   * Nettoie les fichiers audio temporaires
-   * @param {string} audioPath - Chemin du fichier à supprimer
+   * Envoie un rappel : note vocale + texte.
+   * Si le patient n'a pas écrit au numéro depuis 24 h, Meta refuse les messages libres
+   * (erreur 131047) : on envoie alors le modèle pour l'inviter à répondre.
+   * @returns {Promise<string>} - 'demo' | 'voice' | 'template'
    */
-  cleanupAudio(audioPath) {
-    try {
-      if (fs.existsSync(audioPath)) {
-        fs.unlinkSync(audioPath);
-        console.log('🗑️ Temporary audio file deleted:', audioPath);
-      }
-    } catch (error) {
-      console.error('⚠️ Error deleting temporary file:', error.message);
+  async sendReminder(phone, audioPath, text) {
+    if (!this.isConfigured()) {
+      console.log(`🧪 [DEMO] Rappel non envoyé à ${phone} (WhatsApp non configuré)`);
+      return 'demo';
     }
+
+    const to = this.normalizePhone(phone);
+    try {
+      await this.sendVoiceMessage(to, audioPath);
+      await this.sendTextMessage(to, text);
+      console.log(`✅ Rappel vocal envoyé à ${to}`);
+      return 'voice';
+    } catch (error) {
+      const apiError = error.response?.data?.error;
+      if (apiError?.code === 131047) {
+        console.log(`ℹ️ Fenêtre de 24 h fermée pour ${to}, envoi du modèle "${this.templateName}"`);
+        try {
+          await this.sendTemplate(to);
+          return 'template';
+        } catch (templateError) {
+          throw new Error(this.describeError(templateError));
+        }
+      }
+      throw new Error(this.describeError(error));
+    }
+  }
+
+  describeError(error) {
+    const apiError = error.response?.data?.error;
+    if (!apiError) return error.message;
+    const hints = {
+      190: 'jeton ACCESS_TOKEN expiré ou invalide',
+      131030: "numéro non autorisé : ajoutez-le dans la liste des destinataires de test sur Meta",
+      132001: 'modèle WhatsApp introuvable',
+    };
+    return `WhatsApp ${apiError.code}: ${hints[apiError.code] || apiError.message}`;
   }
 }
 

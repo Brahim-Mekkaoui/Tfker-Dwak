@@ -576,3 +576,17 @@ body {
         width: 100%;
     }
 }
+
+/* Mode démo */
+.demo-banner {
+    background: #FFF3CD;
+    color: #664D03;
+    padding: 10px 16px;
+    text-align: center;
+    font-size: 0.95rem;
+}
+
+.reminder-audio {
+    width: 100%;
+    margin: 10px 0;
+}

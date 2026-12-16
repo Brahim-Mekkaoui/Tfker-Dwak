@@ -29,4 +29,7 @@ router.post('/reminders/:id/toggle', reminderController.toggleReminder);
 // POST /api/reminders/:id/retry - Réessayer un rappel échoué
 router.post('/reminders/:id/retry', reminderController.retryFailedReminder);
 
+// POST /api/reminders/:id/send-now - Envoyer le rappel immédiatement (test)
+router.post('/reminders/:id/send-now', reminderController.sendNow);
+
 module.exports = router;

@@ -17,7 +17,23 @@ const screens = {
 document.addEventListener('DOMContentLoaded', () => {
     initEventListeners();
     checkAuth();
+    loadConfig();
 });
+
+// Afficher un bandeau si WhatsApp n'est pas configuré (mode démo)
+async function loadConfig() {
+    try {
+        const config = await fetch('/config').then(r => r.json());
+        if (config.demoMode) {
+            const banner = document.createElement('div');
+            banner.className = 'demo-banner';
+            banner.innerHTML = '<i class="fas fa-flask"></i> Mode démo : les rappels ne sont pas envoyés sur WhatsApp, écoutez-les ici.';
+            document.body.prepend(banner);
+        }
+    } catch (error) {
+        console.error('Error loading config:', error);
+    }
+}
 
 // Vérifier l'authentification
 function checkAuth() {
@@ -149,6 +165,8 @@ function renderReminders(reminders) {
         document.getElementById(`toggle-${reminder.id}`).addEventListener('change', () => toggleReminder(reminder.id));
         document.getElementById(`delete-${reminder.id}`).addEventListener('click', () => deleteReminder(reminder.id));
         
+        document.getElementById(`sendnow-${reminder.id}`).addEventListener('click', () => sendNow(reminder.id));
+
         if (reminder.status === 'failed') {
             document.getElementById(`retry-${reminder.id}`).addEventListener('click', () => retryReminder(reminder.id));
         }
@@ -216,13 +234,20 @@ function createReminderCard(reminder) {
             </div>
 
             ${reminder.errorMessage ? `
-                <div class="reminder-detail" style="color: var(--danger-colormargin-bottom: 10px;">
+                <div class="reminder-detail" style="color: var(--danger-color); margin-bottom: 10px;">
                     <i class="fas fa-exclamation-triangle"></i>
                     ${reminder.errorMessage}
                 </div>
             ` : ''}
 
+            ${reminder.lastAudio ? `
+                <audio class="reminder-audio" controls preload="none" src="/audio/${encodeURIComponent(reminder.lastAudio)}"></audio>
+            ` : ''}
+
             <div class="reminder-actions">
+                <button id="sendnow-${reminder.id}" class="btn btn-primary">
+                    <i class="fas fa-paper-plane"></i> Envoyer maintenant
+                </button>
                 ${retryButton}
                 <button id="delete-${reminder.id}" class="btn btn-danger">
                     <i class="fas fa-trash"></i> Supprimer
@@ -373,6 +398,23 @@ async function retryReminder(id) {
         loadReminders();
     } catch (error) {
         console.error('Error retrying reminder:', error);
+        showToast('Erreur', 'error');
+    } finally {
+        showLoading(false);
+    }
+}
+
+// Envoyer un rappel immédiatement
+async function sendNow(id) {
+    showLoading(true);
+
+    try {
+        const reminder = await fetchWithAuth(`/reminders/${id}/send-now`, { method: 'POST' });
+        showToast(reminder.status === 'failed' ? 'Échec de l\'envoi' : 'Rappel envoyé', reminder.status === 'failed' ? 'error' : 'success');
+        loadReminders();
+        loadStats();
+    } catch (error) {
+        console.error('Error sending reminder:', error);
         showToast('Erreur', 'error');
     } finally {
         showLoading(false);

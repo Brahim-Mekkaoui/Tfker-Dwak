@@ -1,7 +1,7 @@
 // Service Worker pour Tfeker Dwak PWA
  // Permet le fonctionnement offline et le caching
 
-const CACHE_NAME = 'tfeker-dwak-v1';
+const CACHE_NAME = 'tfeker-dwak-v2';
 const urlsToCache = [
     '/',
     '/index.html',
@@ -40,6 +40,13 @@ self.addEventListener('activate', (event) => {
 
 // Interception des requêtes
 self.addEventListener('fetch', (event) => {
+    // Ne jamais mettre en cache les données dynamiques (API, config, audio)
+    const url = new URL(event.request.url);
+    const dynamic = ['/api', '/config', '/audio', '/auth', '/health', '/webhook'];
+    if (event.request.method !== 'GET' || dynamic.some((p) => url.pathname.startsWith(p))) {
+        return;
+    }
+
     event.respondWith(
         caches.match(event.request)
             .then((response) => {

@@ -1,4 +1,5 @@
 const cron = require('node-cron');
+const path = require('path');
 const prisma = require('../config/database');
 const whatsappService = require('./whatsapp.service');
 const ttsService = require('./tts.service');
@@ -75,12 +76,10 @@ class SchedulerService {
 
       // Générer le message audio en Darija
       const audioPath = await ttsService.generateMedicationReminder(reminder.medicationName);
+      const text = ttsService.reminderText(reminder.medicationName);
 
-      // Envoyer le message vocal via WhatsApp
-      await whatsappService.sendVoiceMessage(reminder.phoneNumber, audioPath);
-
-      // Nettoyer le fichier audio temporaire
-      whatsappService.cleanupAudio(audioPath);
+      // Envoyer via WhatsApp (ou mode démo). L'audio est gardé 24 h pour être écouté dans l'app.
+      const mode = await whatsappService.sendReminder(reminder.phoneNumber, audioPath, text);
 
       // Mettre à jour le rappel dans la base de données
       const nextSend = this.calculateNextSend(reminder);
@@ -90,7 +89,10 @@ class SchedulerService {
           lastSent: new Date(),
           nextSend: nextSend,
           status: 'sent',
-          errorMessage: null,
+          lastAudio: path.basename(audioPath),
+          errorMessage: mode === 'template'
+            ? 'Fenêtre de 24 h fermée : modèle envoyé, le patient doit répondre pour recevoir les notes vocales'
+            : null,
         },
       });
 

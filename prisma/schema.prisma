@@ -23,6 +23,7 @@ model Reminder {
   nextSend        DateTime  // Prochaine date d'envoi prévue
   status          String    @default("pending") // pending, sent, failed
   errorMessage    String?   // Message d'erreur si échec
+  lastAudio       String?   // Dernier fichier audio généré (servi via /audio)
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
 }

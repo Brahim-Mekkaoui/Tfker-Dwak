@@ -9,6 +9,7 @@ const { execSync } = require('child_process');
 const apiRoutes = require('./src/routes/api.routes');
 const { verifyWebhook, handleWebhookEvent } = require('./src/webhooks/meta.webhook');
 const schedulerService = require('./src/services/scheduler.service');
+const whatsappService = require('./src/services/whatsapp.service');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -17,6 +18,8 @@ const PORT = process.env.PORT || 3000;
 app.use(cors());
 app.use(bodyParser.json());
 app.use(express.static(path.join(__dirname, 'public')));
+// Fichiers audio générés (noms aléatoires, supprimés après 24 h)
+app.use('/audio', express.static(path.join(__dirname, 'audio')));
 
 // Middleware d'authentification admin simple
 const authMiddleware = (req, res, next) => {
@@ -52,6 +55,11 @@ app.get('/health', (req, res) => {
   res.json({ status: 'ok', timestamp: new Date().toISOString() });
 });
 
+// Configuration publique pour l'interface (mode démo ou WhatsApp réel)
+app.get('/config', (req, res) => {
+  res.json({ demoMode: !whatsappService.isConfigured() });
+});
+
 // Route pour l'authentification admin (login simple)
 app.post('/auth/login', (req, res) => {
   const { password } = req.body;
@@ -70,21 +78,14 @@ app.get('/', (req, res) => {
 });
 
 // Initialisation de la base de données Prisma
+// "db push" crée/met à jour les tables sans interaction (compatible hébergement)
 async function initializeDatabase() {
   try {
-    console.log('🔄 Running Prisma migrations...');
-    execSync('npx prisma migrate dev --name init', { stdio: 'inherit' });
+    console.log('🔄 Syncing database schema...');
+    execSync('npx prisma db push --skip-generate', { stdio: 'inherit' });
     console.log('✅ Database initialized successfully');
   } catch (error) {
     console.error('❌ Error initializing database:', error.message);
-    // Si la migration échoue, on essaie juste de générer le client
-    try {
-      console.log('🔄 Generating Prisma client...');
-      execSync('npx prisma generate', { stdio: 'inherit' });
-      console.log('✅ Prisma client generated');
-    } catch (genError) {
-      console.error('❌ Error generating Prisma client:', genError.message);
-    }
   }
 }
 
@@ -102,7 +103,7 @@ async function startServer() {
     app.listen(PORT, () => {
       console.log('🚀 Tfeker Dwak server started successfully');
       console.log(`📡 Server running on port ${PORT}`);
-      console.log(`🌐 Webhook URL: https://your-domain.com/webhook`);
+      console.log(`📱 WhatsApp: ${whatsappService.isConfigured() ? 'configured' : 'DEMO MODE (not configured)'}`);
       console.log(`🔐 Admin password: ${process.env.ADMIN_PASSWORD ? 'configured' : 'NOT CONFIGURED'}`);
     });
   } catch (error) {

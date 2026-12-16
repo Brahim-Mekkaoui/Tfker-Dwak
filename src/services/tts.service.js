@@ -29,7 +29,7 @@ class TTSService {
       const audioPath = path.join(this.audioDir, `${filename}.mp3`);
       
       // Initialiser gtts avec le texte et la langue
-      const tts = gtts(text, this.language);
+      const tts = new gtts(text, this.language);
       
       // Sauvegarder le fichier audio
       tts.save(audioPath, (err) => {
@@ -50,13 +50,20 @@ class TTSService {
    * @returns {Promise<string>} - Chemin du fichier audio généré
    */
   async generateMedicationReminder(medicationName) {
-    // Message en Darija (phonétique en caractères latins pour éviter les problèmes d'encodage)
-    const message = `Salam, il est temps de prendre votre médicament ${medicationName}. Prenez soin de vous.`;
-    
-    // Générer un nom de fichier unique basé sur le timestamp
-    const filename = `reminder_${Date.now()}_${medicationName.replace(/\s+/g, '_')}`;
-    
+    const message = this.reminderText(medicationName);
+
+    // Nom de fichier unique et sans caractères spéciaux (servi publiquement via /audio)
+    const safeName = medicationName.toLowerCase().replace(/[^a-z0-9]+/g, '_').slice(0, 40);
+    const filename = `reminder_${Date.now()}_${safeName}`;
+
     return await this.generateAudio(message, filename);
+  }
+
+  /**
+   * Texte du rappel en Darija (écriture arabe, lue par la voix arabe de Google)
+   */
+  reminderText(medicationName) {
+    return `السلام عليكم، دابا وقت الدوا ديالك: ${medicationName}. الله يشافيك.`;
   }
 
   /**

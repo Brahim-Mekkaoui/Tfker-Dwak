@@ -276,6 +276,27 @@ class ReminderController {
       res.status(500).json({ error: 'Failed to retry reminder' });
     }
   }
+
+  /**
+   * Envoie un rappel immédiatement (pour tester sans attendre l'heure prévue)
+   */
+  async sendNow(req, res) {
+    try {
+      const { id } = req.params;
+      const reminder = await prisma.reminder.findUnique({ where: { id } });
+
+      if (!reminder) {
+        return res.status(404).json({ error: 'Reminder not found' });
+      }
+
+      await schedulerService.processReminder(reminder);
+      const updated = await prisma.reminder.findUnique({ where: { id } });
+      res.json(updated);
+    } catch (error) {
+      console.error('Error sending reminder now:', error);
+      res.status(500).json({ error: 'Failed to send reminder' });
+    }
+  }
 }
 
 module.exports = new ReminderController();
